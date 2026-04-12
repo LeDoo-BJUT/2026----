@@ -1,117 +1,177 @@
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-        }
+    h1,
+    h2,
+    h3,
+    .serif-font {
+        font-family: 'Noto Serif SC', serif;
+    }
 
-        h1, h2, h3, .serif-font {
-            font-family: 'Noto Serif SC', serif;
-        }
+    .historical-map-tiles {
+        filter: sepia(0.55) saturate(1.4) hue-rotate(-15deg) contrast(0.9) brightness(0.95);
+    }
 
-        /* 历史地图复古滤镜 */
-        .historical-map-tiles {
-            filter: sepia(0.55) saturate(1.4) hue-rotate(-15deg) contrast(0.9) brightness(0.95);
-        }
+    .map-vignette {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        box-shadow: inset 0 0 120px rgba(60, 20, 10, 0.6);
+        pointer-events: none;
+        z-index: 400;
+    }
 
-        /* 路线动画：行军流动的虚线 */
-        .route-dash {
-            stroke-dasharray: 12, 16;
-            animation: dashFlow 30s linear infinite;
-        }
-        @keyframes dashFlow {
-            to { stroke-dashoffset: -1000; }
-        }
+    .node-label {
+        background: rgba(255, 255, 255, 0.92);
+        border: 1px solid rgba(185, 28, 28, 0.25);
+        color: #7f1d1d;
+        font-weight: 800;
+        font-size: 12px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+        white-space: nowrap;
+        pointer-events: none;
+    }
 
-        /* 新：白色箭头动画（与原虚线 30s 同速） */
-        .route-arrow {
-            stroke-dasharray: 20, 40;
-            animation: arrowFlow 30s linear infinite;
-        }
-        @keyframes arrowFlow {
-            to { stroke-dashoffset: -1000; }
-        }
+    .custom-popup .leaflet-popup-content-wrapper {
+        padding: 0;
+        overflow: hidden;
+        border-radius: 12px;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+        border: 1px solid rgba(185, 28, 28, 0.2);
+    }
 
-        /* 暗角聚焦层 (Vignette) */
-        .map-vignette {
-            position: absolute;
-            top: 0; left: 0; width: 100%; height: 100%;
-            box-shadow: inset 0 0 120px rgba(60, 20, 10, 0.6);
-            pointer-events: none;
-            z-index: 400; /* 盖在地图之上，控件之下 */
-        }
-        /* 常驻事件标题标签（marker tooltip） */
-        .node-label {
-            background: rgba(255, 255, 255, 0.92);
-            border: 1px solid rgba(185, 28, 28, 0.25);
-            color: #7f1d1d;
-            font-weight: 800;
-            font-size: 12px;
-            padding: 2px 8px;
-            border-radius: 999px;
-            box-shadow: 0 6px 18px rgba(0,0,0,0.15);
-            white-space: nowrap;
-            pointer-events: none;
-        }
-        /* 定制 Leaflet 弹出窗口样式 */
-        .custom-popup .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.3); border: 1px solid rgba(185, 28, 28, 0.2); }
-        .custom-popup .leaflet-popup-content { margin: 0; width: 100% !important; }
-        .custom-popup .leaflet-popup-tip-container { margin-top: -1px; }
-        .custom-popup .leaflet-popup-tip { background: #fff; box-shadow: 0 10px 25px rgba(0,0,0,0.3); }
-        .leaflet-div-icon { background: transparent; border: none; }
+    .custom-popup .leaflet-popup-content {
+        margin: 0;
+        width: 100% !important;
+    }
 
-        /* 定制滑块样式 */
-        input[type=range] {
-            -webkit-appearance: none;
-            width: 100%;
-            background: transparent;
-        }
-        input[type=range]::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            height: 24px;
-            width: 24px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #ef4444, #b91c1c);
-            border: 3px solid white;
-            box-shadow: 0 0 10px rgba(185,28,28,0.5);
-            cursor: pointer;
-            margin-top: -8px;
-            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        }
-        input[type=range]::-webkit-slider-thumb:hover {
-            transform: scale(1.2);
-        }
-        input[type=range]::-webkit-slider-runnable-track {
-            width: 100%;
-            height: 8px;
-            cursor: pointer;
-            background: rgba(0,0,0,0.1);
-            border-radius: 4px;
-            box-shadow: inset 0 1px 2px rgba(0,0,0,0.1);
-        }
-        /* 用于动态更新滑块进度条背景 */
-        .slider-progress {
-            position: absolute;
-            height: 8px;
-            background: linear-gradient(90deg, #dc2626, #ef4444);
-            border-radius: 4px;
-            top: 50%;
-            transform: translateY(-50%);
-            pointer-events: none;
-            box-shadow: 0 0 8px rgba(220,38,38,0.4);
+    .custom-popup .leaflet-popup-tip-container {
+        margin-top: -1px;
+    }
+
+    .custom-popup .leaflet-popup-tip {
+        background: #fff;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+    }
+
+    .custom-popup .leaflet-popup-close-button {
+        z-index: 10;
+        top: 8px !important;
+        right: 8px !important;
+        width: 26px !important;
+        height: 26px !important;
+        font-size: 18px !important;
+        color: #991b1b !important;
+        background: rgba(255, 255, 255, 0.85) !important;
+        border-radius: 50% !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        line-height: 1 !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        backdrop-filter: blur(4px);
+        transition: all 0.2s ease;
+    }
+
+    .custom-popup .leaflet-popup-close-button:hover {
+        background: #fee2e2 !important;
+        transform: scale(1.1);
+    }
+
+    .leaflet-div-icon {
+        background: transparent;
+        border: none;
+    }
+
+    @keyframes blink-cursor {
+
+        0%,
+        100% {
+            opacity: 1
         }
 
-        /* 隐藏滚动条但保留功能 */
-        .no-scrollbar::-webkit-scrollbar { display: none; }
-        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        50% {
+            opacity: 0
+        }
+    }
 
-        /* Zoom 控件中文化：隐藏原 +/- ，显示中文 */
-        .leaflet-control-zoom a { font-size: 0 !important; }
-        .leaflet-control-zoom-in::after {
-            content: "放大";
-            font-size: 12px;
-            font-weight: 700;
-        }
-        .leaflet-control-zoom-out::after {
-            content: "缩小";
-            font-size: 12px;
-            font-weight: 700;
-        }
+    .typewriter-cursor::after {
+        content: '▎';
+        color: #b91c1c;
+        animation: blink-cursor 0.7s step-end infinite;
+        font-weight: 400;
+        margin-left: 1px;
+    }
+
+    input[type=range] {
+        -webkit-appearance: none;
+        width: 100%;
+        background: transparent;
+    }
+
+    input[type=range]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        height: 24px;
+        width: 24px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #ef4444, #b91c1c);
+        border: 3px solid white;
+        box-shadow: 0 0 10px rgba(185, 28, 28, 0.5);
+        cursor: pointer;
+        margin-top: -8px;
+        transition: transform .2s cubic-bezier(.175, .885, .32, 1.275);
+    }
+
+    input[type=range]::-webkit-slider-thumb:hover {
+        transform: scale(1.2);
+    }
+
+    input[type=range]::-webkit-slider-runnable-track {
+        width: 100%;
+        height: 8px;
+        cursor: pointer;
+        background: rgba(0, 0, 0, 0.1);
+        border-radius: 4px;
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
+    }
+
+    .slider-progress {
+        position: absolute;
+        height: 8px;
+        background: linear-gradient(90deg, #dc2626, #ef4444);
+        border-radius: 4px;
+        top: 50%;
+        transform: translateY(-50%);
+        pointer-events: none;
+        box-shadow: 0 0 8px rgba(220, 38, 38, 0.4);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+        display: none;
+    }
+
+    .no-scrollbar {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+
+    .leaflet-control-zoom a {
+        font-size: 0 !important;
+    }
+
+    .leaflet-control-zoom-in::after {
+        content: "放大";
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .leaflet-control-zoom-out::after {
+        content: "缩小";
+        font-size: 12px;
+        font-weight: 700;
+    }
