@@ -13,8 +13,6 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700;900&display=swap');
-
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
         }
@@ -37,6 +35,15 @@
             to { stroke-dashoffset: -1000; }
         }
 
+        /* 新：白色箭头动画（与原虚线 30s 同速） */
+        .route-arrow {
+            stroke-dasharray: 20, 40;
+            animation: arrowFlow 30s linear infinite;
+        }
+        @keyframes arrowFlow {
+            to { stroke-dashoffset: -1000; }
+        }
+
         /* 暗角聚焦层 (Vignette) */
         .map-vignette {
             position: absolute;
@@ -45,7 +52,19 @@
             pointer-events: none;
             z-index: 400; /* 盖在地图之上，控件之下 */
         }
-
+        /* 常驻事件标题标签（marker tooltip） */
+        .node-label {
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid rgba(185, 28, 28, 0.25);
+            color: #7f1d1d;
+            font-weight: 800;
+            font-size: 12px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.15);
+            white-space: nowrap;
+            pointer-events: none;
+        }
         /* 定制 Leaflet 弹出窗口样式 */
         .custom-popup .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.3); border: 1px solid rgba(185, 28, 28, 0.2); }
         .custom-popup .leaflet-popup-content { margin: 0; width: 100% !important; }
@@ -97,6 +116,19 @@
         /* 隐藏滚动条但保留功能 */
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Zoom 控件中文化：隐藏原 +/- ，显示中文 */
+        .leaflet-control-zoom a { font-size: 0 !important; }
+        .leaflet-control-zoom-in::after {
+            content: "放大";
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .leaflet-control-zoom-out::after {
+            content: "缩小";
+            font-size: 12px;
+            font-weight: 700;
+        }
     </style>
 </head>
 <body class="flex flex-col h-screen w-full bg-[#f4ecd8] overflow-hidden">
@@ -104,7 +136,7 @@
     <!-- 顶部导航栏 -->
     <header class="flex-shrink-0 h-16 bg-gradient-to-r from-[#5a1010] via-[#831818] to-[#5a1010] text-white flex items-center justify-between px-4 sm:px-6 shadow-[0_4px_15px_rgba(0,0,0,0.3)] z-20 relative border-b border-red-900/50">
         <div class="flex items-center space-x-2 sm:space-x-3">
-            <svg class="w-6 h-6 sm:w-8 sm:h-8 text-[#fbbf24] drop-shadow-md" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
+            <svg class="w-6 h--8 sm:w-8 sm:h-8 text-[#fbbf24] drop-shadow-md" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
             <h1 class="text-xl sm:text-2xl font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-b from-white to-gray-300 drop-shadow-sm">
                 重走长征路 
                 <span class="text-red-300/80 text-sm font-normal ml-3 tracking-normal hidden sm:inline serif-font border-l border-red-400/30 pl-3">长征胜利90周年数字沙盘</span>
@@ -124,7 +156,7 @@
     </header>
 
     <!-- 消息提示框 (Toast) -->
-    <div id="toast" class="fixed top-20 left-1/2 transform -translate-x-1/2 bg-gray-900/90 backdrop-blur-sm border border-gray-700 text-white px-6 py-3 rounded-full shadow-2xl z-[9999] opacity-0 transition-all duration-300 pointer-events-none font-medium flex items-center">
+    <div id="toast" class="fixed top-20 left-1/2 transform -translate-x-1/2 bg-gray-900/90 backdrop-blur-sm border border-gray-700 text-white px-6 py-3 rounded-full shadow-2xl z-[9999] opacity-0 transition-all duration-300 pointer-events-none font-medium flex items-center translate-y-4">
         <svg class="w-5 h-5 mr-2 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
         <span id="toastMsg">消息提示</span>
     </div>
@@ -195,9 +227,7 @@
             <!-- 节点列表 -->
             <div class="flex-1 overflow-y-auto bg-gray-50/50 p-3 no-scrollbar">
                 <h3 id="nodeCountText" class="text-xs font-black text-gray-400 uppercase tracking-widest mb-3 pl-1">收录节点 (0)</h3>
-                <ul id="adminNodeList" class="space-y-2">
-                    <!-- 列表将由 JS 动态生成 -->
-                </ul>
+                <ul id="adminNodeList" class="space-y-2"></ul>
             </div>
         </aside>
 
@@ -214,18 +244,15 @@
             </div>
 
             <div id="map" class="w-full h-full z-0 cursor-crosshair"></div>
-            <!-- 地图暗角遮罩，增加美感 -->
             <div class="map-vignette"></div>
 
             <!-- Visitor模式：时间轴覆盖层 -->
             <div id="timelineOverlay" class="absolute bottom-6 md:bottom-12 left-1/2 transform -translate-x-1/2 w-[95%] max-w-5xl z-[1000]">
                 <div class="bg-white/90 backdrop-blur-xl p-5 sm:p-6 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.2)] border border-white/50 flex flex-col relative overflow-hidden">
-                    <!-- 装饰背景图案 -->
                     <div class="absolute -top-10 -right-10 text-red-100/50 transform rotate-12 pointer-events-none">
                         <svg width="150" height="150" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
                     </div>
 
-                    <!-- 时间轴头部信息 -->
                     <div class="flex justify-between items-center mb-6 relative z-10">
                         <button onclick="prevNode()" id="btnPrev" class="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-full bg-red-50 text-[#b91c1c] disabled:opacity-40 disabled:bg-gray-100 disabled:text-gray-400 hover:bg-red-100 transition-colors shadow-sm border border-red-100">
                             <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
@@ -245,7 +272,6 @@
                         </button>
                     </div>
 
-                    <!-- 滑块 -->
                     <div class="relative w-full py-2 flex items-center z-10">
                         <div class="relative w-full h-2">
                             <div id="sliderProgress" class="slider-progress w-0"></div>
@@ -253,30 +279,22 @@
                         </div>
                     </div>
                     
-                    <!-- 刻度文字 -->
-                    <div id="timelineLabels" class="flex justify-between mt-4 px-1 relative h-6 w-full z-10">
-                        <!-- 标签将由 JS 动态生成 -->
-                    </div>
+                    <div id="timelineLabels" class="flex justify-between mt-4 px-1 relative h-6 w-full z-10"></div>
                 </div>
             </div>
         </section>
     </main>
 
-    <!-- 脚本逻辑 -->
     <script>
         // --- 初始互动节点模拟数据 (关键历史事件) ---
-        // 修改说明：为了展示“四渡赤水”的曲线回旋效果，现将其拆分为四次渡江的独立时间节点。
         const DEFAULT_NODES = [
             { id: '1', name: '瑞金出发', lat: 25.8856, lng: 116.0271, time: '1934-10-10', description: '中央红军主力离开中央苏区，开始漫长而艰险的长征。', image: 'https://images.unsplash.com/photo-1599839619722-39751411ea63?auto=format&fit=crop&q=80&w=400', stage: '战略转移' },
             { id: '2', name: '血战湘江', lat: 25.8453, lng: 111.1643, time: '1934-11-27', description: '突破国民党军第四道封锁线，红军经历长征出发以来最惨烈的战斗。', image: 'https://images.unsplash.com/photo-1580974852861-c381510bc98a?auto=format&fit=crop&q=80&w=400', stage: '战略转移' },
             { id: '3', name: '遵义会议', lat: 27.6868, lng: 106.9273, time: '1935-01-15', description: '确立了毛泽东在党中央和红军的领导地位，在极其危急的关头挽救了党，挽救了红军。', image: 'https://images.unsplash.com/photo-1601058268499-e52658b8ebf8?auto=format&fit=crop&q=80&w=400', stage: '历史转折' },
-            
-            // 将原本单一点位的四渡赤水拆分为4个真实的来回折返节点
             { id: '4-1', name: '一渡赤水 (土城)', lat: 28.4000, lng: 106.1000, time: '1935-01-29', description: '土城战役受挫后，红军果断向西渡过赤水河，向扎西集结。', image: 'https://images.unsplash.com/photo-1506748686214-e9df14d4d9d0?auto=format&fit=crop&q=80&w=400', stage: '四渡赤水' },
             { id: '4-2', name: '二渡赤水 (太平渡)', lat: 28.3000, lng: 106.4000, time: '1935-02-18', description: '红军乘敌不备，回师东渡赤水，重占遵义，取得长征以来最大的一次胜利。', image: 'https://images.unsplash.com/photo-1506748686214-e9df14d4d9d0?auto=format&fit=crop&q=80&w=400', stage: '四渡赤水' },
             { id: '4-3', name: '三渡赤水 (茅台)', lat: 27.8000, lng: 106.0000, time: '1935-03-16', description: '为迷惑敌人，红军在茅台镇附近再次西渡赤水河，将敌军主力引向川南。', image: 'https://images.unsplash.com/photo-1506748686214-e9df14d4d9d0?auto=format&fit=crop&q=80&w=400', stage: '四渡赤水' },
             { id: '4-4', name: '四渡赤水 (神速东渡)', lat: 28.2000, lng: 106.3000, time: '1935-03-21', description: '红军以极快速度第四次渡过赤水河，彻底跳出了数十万敌军的围追堵截。', image: 'https://images.unsplash.com/photo-1506748686214-e9df14d4d9d0?auto=format&fit=crop&q=80&w=400', stage: '四渡赤水' },
-            
             { id: '5', name: '巧渡金沙江', lat: 26.2483, lng: 102.8398, time: '1935-05-03', description: '红军南下后兵分三路，以七只小船奋战九天九夜渡过金沙江。', image: 'https://images.unsplash.com/photo-1436891620584-47fd0e565afb?auto=format&fit=crop&q=80&w=400', stage: '转战西南' },
             { id: '6', name: '强渡大渡河', lat: 29.2312, lng: 102.2618, time: '1935-05-25', description: '十七勇士强渡大渡河，在敌人视为插翅难飞的天险防线上打开了一个缺口。', image: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&q=80&w=400', stage: '北上抗日' },
             { id: '7', name: '飞夺泸定桥', lat: 29.9142, lng: 102.2351, time: '1935-05-29', description: '红四团昼夜奔袭240里，二十二名突击队员冒着枪林弹雨攀踏着铁索夺取泸定桥。', image: 'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&q=80&w=400', stage: '北上抗日' },
@@ -286,45 +304,59 @@
         ];
 
         // --- 状态管理 ---
-        let currentMode = 'visitor'; // 'visitor' 或是 'admin'
+        let currentMode = 'visitor';
         let nodes = [];
         let activeNodeId = null;
         let map, layerGroup, mainRouteLayer;
 
-        // --- 初始加载 ---
+        // 新增：避免拖动时地图“自己跑”
+        let isUserInteracting = false;
+        let shouldAutoFocusNext = true;
+        const TARGET_FOCUS_ZOOM = 6;
+        const FLY_DURATION_FAST = 0.8;
+        let lastUserInteractionAt = 0;
+        const AUTO_FOCUS_COOLDOWN_MS = 800; 
+        let allowAutoFocusOnce = true; // 只在“刚选点”后允许居中一次
+        let hasAutoCenteredForActive = false;
+        let didInitialFit = false;
+        let popupOpenedForActive = false;
+
         function init() {
-            // 使用新Key重新载入，以确保拆分的四渡赤水节点能被展示出来
-            const savedData = localStorage.getItem('longMarchNodesV2');
-            if (savedData) {
-                try {
-                    nodes = JSON.parse(savedData);
-                } catch (e) {
+            try {
+                const savedData = localStorage.getItem('longMarchNodesV2');
+                if (savedData) {
+                    try {
+                        nodes = JSON.parse(savedData);
+                    } catch (e) {
+                        nodes = [...DEFAULT_NODES];
+                    }
+                } else {
                     nodes = [...DEFAULT_NODES];
                 }
-            } else {
-                nodes = [...DEFAULT_NODES];
-            }
-            
-            sortNodes();
-            if (nodes.length > 0) activeNodeId = nodes[0].id;
+                
+                sortNodes();
+                if (nodes.length > 0) activeNodeId = nodes[0].id;
 
-            initMap();
-            updateUI();
-            
-            // 绑定滑块事件
-            document.getElementById('timelineSlider').addEventListener('input', (e) => {
-                const index = parseInt(e.target.value);
-                if (nodes[index]) {
-                    setActiveNode(nodes[index].id);
+                initMap();
+                updateUI();
+                if (!didInitialFit && nodes.length > 1) {
+                    didInitialFit = true;
+                    const latlngs = nodes.map(n => [n.lat, n.lng]);
+                    map.fitBounds(L.polyline(latlngs).getBounds(), { padding: [50, 50] });
                 }
-            });
+                document.getElementById('timelineSlider').addEventListener('input', (e) => {
+                    const index = parseInt(e.target.value);
+                    if (nodes[index]) setActiveNode(nodes[index].id);
+                });
+            } catch (err) {
+                console.error('初始化失败：', err);
+            }
         }
 
         function sortNodes() {
             nodes.sort((a, b) => new Date(a.time) - new Date(b.time));
         }
 
-        // --- 消息提示 ---
         function showToast(msg) {
             const toast = document.getElementById('toast');
             document.getElementById('toastMsg').innerText = msg;
@@ -332,36 +364,56 @@
             setTimeout(() => toast.classList.add('opacity-0', 'translate-y-4'), 2500);
         }
 
-        // --- 地图初始化逻辑 ---
         function initMap() {
-            // 限制地图边界，防止无限循环或偏离中国区域
-            const mapBounds = L.latLngBounds(
-                L.latLng(-10, 60), // 西南角限制
-                L.latLng(60, 150)  // 东北角限制
-            );
+            const mapBounds = L.latLngBounds(L.latLng(-10, 60), L.latLng(60, 150));
 
-            // 设置初始视角
             map = L.map('map', { 
                 zoomControl: false,
-                maxBounds: mapBounds, // 设置边界
-                maxBoundsViscosity: 1.0, // 完全粘滞在边界内
-                minZoom: 4 // 防止缩小到全球比例
+                maxBounds: mapBounds,
+                maxBoundsViscosity: 1.0,
+                minZoom: 4
             }).setView([30, 105], 5);
 
             L.control.zoom({ position: 'topright' }).addTo(map);
 
-            // 使用高德地图作为底图，并附加复古滤镜样式类
-            L.tileLayer('https://wprd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&style=7&x={x}&y={y}&z={z}', {
-                subdomains: ['1', '2', '3', '4'],
-                attribution: '&copy; 高德地图',
-                maxZoom: 18,
-                minZoom: 4,
-                noWrap: true,
-                className: 'historical-map-tiles' // 注入美学滤镜
-            }).addTo(map);
+            // --- 底图们 ---
+            // 高德矢量
+            // 高德矢量（复古）
+            const gaodeVector = L.tileLayer(
+            'https://wprd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&style=7&x={x}&y={y}&z={z}',
+            { subdomains: ['1','2','3','4'], maxZoom: 18, minZoom: 4, noWrap: true, className: 'historical-map-tiles' }
+            );
+
+            // 高德影像（卫星）
+            const gaodeSat = L.tileLayer(
+            'https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}',
+            { subdomains: ['1','2','3','4'], maxZoom: 18, minZoom: 4, noWrap: true }
+            );
+
+            // 高德影像注记（路网/地名标注，叠加层）
+            const gaodeSatLabel = L.tileLayer(
+            'https://webst0{s}.is.autonavi.com/appmaptile?style=8&x={x}&y={y}&z={z}',
+            { subdomains: ['1','2','3','4'], maxZoom: 18, minZoom: 4, noWrap: true, opacity: 0.95 }
+            );
+
+            // ===== 默认加载：卫星 + 注记 =====
+            gaodeSat.addTo(map);
+            gaodeSatLabel.addTo(map);
+
+            // 图层控制
+            const baseLayers = {
+            '高德（卫星影像）': gaodeSat,
+            '高德（复古矢量）': gaodeVector
+            };
+
+            const overlays = {
+            '卫星注记': gaodeSatLabel
+            };
+
+            L.control.layers(baseLayers, overlays, { position: 'topright', collapsed: true }).addTo(map);
 
             layerGroup = L.layerGroup().addTo(map);
-            mainRouteLayer = L.layerGroup().addTo(map); // 单独管理路线图层，避免重复重绘消耗
+            mainRouteLayer = L.layerGroup().addTo(map);
 
             map.on('click', (e) => {
                 if (currentMode === 'admin') {
@@ -369,13 +421,34 @@
                     document.getElementById('nodeLng').value = e.latlng.lng.toFixed(6);
                 }
             });
+            map.on('baselayerchange', (e) => {
+            // 切到复古矢量时自动关掉注记，切回卫星时自动打开注记
+            if (e.name === '高德（复古矢量）') {
+                if (map.hasLayer(gaodeSatLabel)) map.removeLayer(gaodeSatLabel);
+            } else if (e.name === '高德（卫星影像）') {
+                if (!map.hasLayer(gaodeSatLabel)) map.addLayer(gaodeSatLabel);
+            }
+            });
+            map.on('dragstart zoomstart movestart', () => {
+                isUserInteracting = true;
+                lastUserInteractionAt = Date.now();
+                // 用户开始操作地图 => 视为“已经完成自动居中”，后续绝不再拉回
+                hasAutoCenteredForActive = true;
+            });
+
+            // 结束后不要立刻 updateUI（会重建marker、重启动画），只做轻量刷新：路线 + 标签
+            map.on('dragend zoomend moveend', () => {
+                lastUserInteractionAt = Date.now();
+                setTimeout(() => { isUserInteracting = false; }, 150);
+
+                // 轻量刷新：只重绘路线（箭头scale会变）+ 只更新标签稀疏显示
+                refreshRouteAndLabels();
+            });
         }
 
-        // Catmull-Rom 样条曲线生成算法 (高精度平滑，让连线呈现艺术美感)
         function getCurvePoints(points, numOfSegments = 25) {
             if (points.length < 2) return points;
             let res = [];
-            // 复制首尾点以供算法曲率计算
             let pts = [points[0], ...points, points[points.length - 1]];
             for (let i = 1; i < pts.length - 2; i++) {
                 for (let t = 0; t <= numOfSegments; t++) {
@@ -384,35 +457,164 @@
                     let t3 = t2 * t1;
                     let pt1 = pts[i - 1], pt2 = pts[i], pt3 = pts[i + 1], pt4 = pts[i + 2];
 
-                    let lat = 0.5 * (
-                        (2 * pt2[0]) +
-                        (-pt1[0] + pt3[0]) * t1 +
-                        (2 * pt1[0] - 5 * pt2[0] + 4 * pt3[0] - pt4[0]) * t2 +
-                        (-pt1[0] + 3 * pt2[0] - 3 * pt3[0] + pt4[0]) * t3
-                    );
-                    let lng = 0.5 * (
-                        (2 * pt2[1]) +
-                        (-pt1[1] + pt3[1]) * t1 +
-                        (2 * pt1[1] - 5 * pt2[1] + 4 * pt3[1] - pt4[1]) * t2 +
-                        (-pt1[1] + 3 * pt2[1] - 3 * pt3[1] + pt4[1]) * t3
-                    );
+                    let lat = 0.5 * ((2 * pt2[0]) + (-pt1[0] + pt3[0]) * t1 + (2 * pt1[0] - 5 * pt2[0] + 4 * pt3[0] - pt4[0]) * t2 + (-pt1[0] + 3 * pt2[0] - 3 * pt3[0] + pt4[0]) * t3);
+                    let lng = 0.5 * ((2 * pt2[1]) + (-pt1[1] + pt3[1]) * t1 + (2 * pt1[1] - 5 * pt2[1] + 4 * pt3[1] - pt4[1]) * t2 + (-pt1[1] + 3 * pt2[1] - 3 * pt3[1] + pt4[1]) * t3);
                     res.push([lat, lng]);
                 }
             }
             return res;
         }
+        // ===== 像素箭头（固定尺寸，不随 zoom 放大）=====
+        let arrowAnimTimer = null;
+        let arrowAnimOffset = 0;
+        let arrowsLayer = null;
 
-        // 绘制动态历史骨干图层 (根据当前用户添加的节点动态生成)
+        // 将 latlng 曲线点转换为屏幕像素点
+        function curveLatLngsToPoints(curvePoints) {
+            return curvePoints.map(ll => map.latLngToContainerPoint([ll[0], ll[1]]));
+        }
+
+        // 在像素坐标中，从 polylinePoints 上按“步长”生成箭头（每个箭头用 polyline 画回地理坐标）
+        function renderMilitaryArrowsFixedPx(curvePoints, opts = {}) {
+        const {
+            stepPx = 80,         // 箭头间距（像素）
+            arrowLenPx = 18,     // 箭头长度（像素）
+            arrowHeadPx = 7,     // 箭头头部展开宽（像素）
+            shaftPx = 10,        // 箭杆长度（像素，箭头尖端往回的那段）
+            weight = 2.4,
+            opacity = 0.95,
+            offsetPx = 0
+        } = opts;
+
+        if (!arrowsLayer) arrowsLayer = L.layerGroup().addTo(mainRouteLayer);
+        arrowsLayer.clearLayers();
+
+        const pts = curveLatLngsToPoints(curvePoints);
+        if (pts.length < 3) return;
+
+        // 沿线累计长度，用于按像素距离布点
+        let acc = 0;
+        let nextAt = offsetPx;
+
+        for (let i = 1; i < pts.length; i++) {
+            const a = pts[i - 1];
+            const b = pts[i];
+            const segLen = a.distanceTo(b);
+
+            while (acc + segLen >= nextAt) {
+            const t = (nextAt - acc) / segLen; // 0~1 在该段内插值位置
+            const x = a.x + (b.x - a.x) * t;
+            const y = a.y + (b.y - a.y) * t;
+
+            // 用该段方向作为箭头方向
+            const dx = (b.x - a.x);
+            const dy = (b.y - a.y);
+            const dlen = Math.sqrt(dx*dx + dy*dy) || 1;
+            const ux = dx / dlen;
+            const uy = dy / dlen;
+
+            // 垂直方向
+            const px = -uy;
+            const py = ux;
+
+            // 箭头结构（像素坐标）
+            const tip = L.point(x, y);
+            const tail = L.point(x - ux * arrowLenPx, y - uy * arrowLenPx);
+            const shaftHead = L.point(x - ux * shaftPx, y - uy * shaftPx);
+
+            const left = L.point(
+                x - ux * shaftPx + px * arrowHeadPx,
+                y - uy * shaftPx + py * arrowHeadPx
+            );
+            const right = L.point(
+                x - ux * shaftPx - px * arrowHeadPx,
+                y - uy * shaftPx - py * arrowHeadPx
+            );
+
+            // 像素点 -> latlng（再用 Leaflet polyline 画出来）
+            const llTail = map.containerPointToLatLng(tail);
+            const llShaftHead = map.containerPointToLatLng(shaftHead);
+            const llTip = map.containerPointToLatLng(tip);
+            const llLeft = map.containerPointToLatLng(left);
+            const llRight = map.containerPointToLatLng(right);
+
+            // 箭杆
+            L.polyline([llTail, llShaftHead], {
+                color: '#ffffff',
+                weight,
+                opacity,
+                lineCap: 'round',
+                lineJoin: 'round'
+            }).addTo(arrowsLayer);
+
+            // 箭头
+            L.polyline([llLeft, llTip, llRight], {
+                color: '#ffffff',
+                weight,
+                opacity,
+                lineCap: 'round',
+                lineJoin: 'round'
+            }).addTo(arrowsLayer);
+
+            // 可选：战术短横线（更军事风）
+            const barHalf = 5; // px
+            const mid = L.point(x - ux * (shaftPx + 5), y - uy * (shaftPx + 5));
+            const barL = L.point(mid.x + px * barHalf, mid.y + py * barHalf);
+            const barR = L.point(mid.x - px * barHalf, mid.y - py * barHalf);
+
+            L.polyline([map.containerPointToLatLng(barL), map.containerPointToLatLng(barR)], {
+                color: '#ffffff',
+                weight: Math.max(1.6, weight - 0.6),
+                opacity: 0.7,
+                lineCap: 'round'
+            }).addTo(arrowsLayer);
+
+            nextAt += stepPx;
+            }
+
+            acc += segLen;
+        }
+        }
+        function focusToNode(node, { force = false } = {}) {
+            if (!map || !node) return;
+
+            // force=true：无视用户交互，强制居中（时间轴切换建议用这个）
+            if (!force && isUserInteracting) return;
+
+            const targetLatLng = [node.lat, node.lng];
+            const currentZoom = map.getZoom();
+
+            // 规则：如果当前已经“比预设更近或相等”（zoom >= TARGET_FOCUS_ZOOM）就不缩放，只居中
+            if (currentZoom >= TARGET_FOCUS_ZOOM) {
+                map.panTo(targetLatLng, { animate: true, duration: 0.35 });
+                return;
+            }
+
+            // 否则正常缩放居中（缩放速度更快）
+            map.flyTo(targetLatLng, TARGET_FOCUS_ZOOM, {
+                animate: true,
+                duration: FLY_DURATION_FAST,
+                easeLinearity: 0.35
+            });
+        }
+
         function drawHistoricalRoute() {
             mainRouteLayer.clearLayers();
-            
-            if (nodes.length < 2) return; // 至少需要两个点才能成线
 
-            // 提取当前所有节点的经纬度并按时间排序好的顺序排列
+            // 停掉旧动画
+            if (arrowAnimTimer) {
+                clearInterval(arrowAnimTimer);
+                arrowAnimTimer = null;
+            }
+
+            arrowsLayer = null; // 让 render 函数重新创建 layerGroup
+
+            if (nodes.length < 2) return;
+
             const dynamicRoutePoints = nodes.map(n => [n.lat, n.lng]);
             const curvePoints = getCurvePoints(dynamicRoutePoints);
 
-            // 图层 1：底层弥散发光阴影（营造史诗感）
+            // 图层 1：底层弥散发光阴影
             L.polyline(curvePoints, {
                 color: '#ef4444',
                 weight: 12,
@@ -430,28 +632,80 @@
                 lineCap: 'round'
             }).addTo(mainRouteLayer);
 
-            // 图层 3：叠加行军流动虚线（CSS动画）
-            L.polyline(curvePoints, {
-                color: '#ffffff',
-                weight: 2,
-                opacity: 0.9,
-                className: 'route-dash', // 应用流动动画
-                lineJoin: 'round'
-            }).addTo(mainRouteLayer);
-        }
+            // 初次渲染（固定像素尺寸）
+            renderMilitaryArrowsFixedPx(curvePoints, {
+                stepPx: 90,
+                arrowLenPx: 18,
+                arrowHeadPx: 7,
+                shaftPx: 10,
+                weight: 2.4,
+                opacity: 0.95,
+                offsetPx: arrowAnimOffset
+            });
 
-        // 绘制交互节点（用户自定义+预设）
-        function renderNodes() {
-            layerGroup.clearLayers();
-            
-            // 每次渲染节点时，同步重绘底层的动态平滑路线
+            // 慢速动画：每次偏移一点像素（不会随 zoom 变大）
+            const intervalMs = 160;  // 越大越慢
+            const speedPx = 2;       // 每帧偏移多少像素（越小越慢）
+
+            arrowAnimTimer = setInterval(() => {
+                arrowAnimOffset = (arrowAnimOffset + speedPx) % 90; // 90 要与 stepPx 对应（或用变量）
+                renderMilitaryArrowsFixedPx(curvePoints, {
+                stepPx: 90,
+                arrowLenPx: 18,
+                arrowHeadPx: 7,
+                shaftPx: 10,
+                weight: 2.4,
+                opacity: 0.95,
+                offsetPx: arrowAnimOffset
+                });
+            }, intervalMs);
+        }
+        function refreshRouteAndLabels() {
+            // 路线重绘（包含箭头动画）
             drawHistoricalRoute();
 
-            // 绘制标点
+            // 标签稀疏化更新：最简单的方法是重建 marker（你的点不多，性能OK）
+            // 但为了避免“抢鼠标”，这里不要触发 focusToNode，也不要触发 setActiveNode。
+            // 所以我们调用一个“只重绘点但不居中”的版本：
+            renderNodes({ noAutoCenter: true });
+        }
+        function computeVisibleLabelIds(nodes, map, minPixelDist = 55) {
+            // 按时间排序后的 nodes 顺序扫描：太近则跳过，保证“密集区域只显示一个”
+            const visible = new Set();
+            const acceptedPoints = []; // 存已经显示标签的像素坐标
+
+            for (const n of nodes) {
+                const p = map.latLngToContainerPoint([n.lat, n.lng]);
+
+                let tooClose = false;
+                for (const ap of acceptedPoints) {
+                    const dx = p.x - ap.x;
+                    const dy = p.y - ap.y;
+                    if ((dx * dx + dy * dy) < (minPixelDist * minPixelDist)) {
+                        tooClose = true;
+                        break;
+                    }
+                }
+
+                if (!tooClose) {
+                    visible.add(n.id);
+                    acceptedPoints.push(p);
+                }
+            }
+
+            return visible;
+        }
+        function renderNodes({ noAutoCenter = false } = {}) {
+            layerGroup.clearLayers();
+
+            // 只有正常 UI 更新时才重绘路线；拖动/缩放后的轻量刷新不在这里重绘
+            if (!noAutoCenter) {
+                drawHistoricalRoute();
+            }
+            const visibleLabelIds = computeVisibleLabelIds(nodes, map, 55);
             nodes.forEach(node => {
                 const isActive = node.id === activeNodeId;
-                
-                // 优化后的红星/圆点图标
+
                 const iconHtml = isActive 
                     ? `<div class="w-8 h-8 relative flex items-center justify-center transform -translate-x-1 -translate-y-1">
                           <div class="absolute w-full h-full bg-[#ef4444] rounded-full opacity-40 animate-ping"></div>
@@ -473,32 +727,52 @@
                     zIndexOffset: isActive ? 1000 : 0
                 }).addTo(layerGroup);
 
-                // 组合精美的 Popup HTML
                 const popupHtml = `
                     <div class="w-[260px] font-sans flex flex-col">
-                        ${node.image ? `<div class="relative w-full h-36 overflow-hidden"><img src="${node.image}" alt="${node.name}" class="w-full h-full object-cover transition-transform duration-700 hover:scale-110" onerror="this.style.display='none'" />
-                        <div class="absolute bottom-0 left-0 w-full h-1/2 bg-gradient-to-t from-black/60 to-transparent"></div></div>` : ''}
+                        ${node.image ? `<div class="relative w-full h-36 overflow-hidden">
+                            <img src="${node.image}" alt="${node.name}" class="w-full h-full object-cover transition-transform duration-700 hover:scale-110" onerror="this.style.display='none'">
+                            <div class="absolute bottom-0 left-0 w-full h-1/2 bg-gradient-to-t from-black/60 to-transparent"></div>
+                        </div>` : ''}
                         <div class="p-5 bg-white">
                             <h3 class="text-xl font-black text-[#991b1b] mb-1 leading-tight serif-font">${node.name}</h3>
                             <div class="text-[11px] text-gray-500 font-bold mb-3 pb-2 border-b border-gray-100 flex justify-between uppercase tracking-wider">
                                 <span>${node.time}</span>
-                                <span class="text-[#ef4444] bg-red-50 px-2 rounded-sm">${node.stage}</span>
+                                <span class="text-[#ef4444] bg-red-50 px-2 rounded-sm">${node.stage || ''}</span>
                             </div>
-                            <p class="text-sm text-gray-600 leading-relaxed max-h-36 overflow-y-auto pr-1 text-justify">${node.description}</p>
+                            <p class="text-sm text-gray-600 leading-relaxed max-h-36 overflow-y-auto pr-1 text-justify">${node.description || ''}</p>
                         </div>
                     </div>
                 `;
-
-                marker.bindPopup(popupHtml, {
-                    className: 'custom-popup',
-                    closeButton: false,
-                    minWidth: 260,
-                    maxWidth: 260,
-                    offset: [0, isActive ? -12 : -5]
+                // 常驻标题标签（按稀疏化规则决定是否显示）
+                marker.bindTooltip(node.name, {
+                    permanent: true,
+                    direction: 'top',
+                    offset: [0, -10],
+                    opacity: 1,
+                    className: 'node-label'
                 });
 
-                if (isActive && currentMode === 'visitor') {
+                // 稀疏化：太密的点就不显示tooltip（四渡赤水自然只剩一个）
+                if (visibleLabelIds.has(node.id)) {
+                    marker.openTooltip();
+                } else {
+                    marker.closeTooltip();
+                }
+
+                marker.bindPopup(popupHtml, {
+                className: 'custom-popup',
+                closeButton: false,
+                minWidth: 260,
+                maxWidth: 260,
+                offset: [0, isActive ? -12 : -5],
+                autoPan: false,          // 关键：禁止为了 popup 自动平移地图
+                autoClose: false,        // 可选：避免频繁切换时闪烁
+                closeOnClick: false      // 可选：点击地图不自动关（看你想要）
+                });
+
+                if (isActive && currentMode === 'visitor' && !popupOpenedForActive) {
                     marker.openPopup();
+                    popupOpenedForActive = true;
                 }
 
                 marker.on('click', () => {
@@ -507,21 +781,8 @@
                 });
             });
 
-            // 聚焦视角
-            const activeNode = nodes.find(n => n.id === activeNodeId);
-            if (activeNode) {
-                map.flyTo([activeNode.lat, activeNode.lng], 6, {
-                    animate: true,
-                    duration: 1.5,
-                    easeLinearity: 0.25
-                });
-            } else if (nodes.length > 1) {
-                const latlngs = nodes.map(n => [n.lat, n.lng]);
-                map.fitBounds(L.polyline(latlngs).getBounds(), { padding: [50, 50] });
-            }
         }
 
-        // --- 界面控制 ---
         function setMode(mode) {
             currentMode = mode;
             
@@ -557,19 +818,27 @@
 
         function setActiveNode(id) {
             activeNodeId = id;
+            popupOpenedForActive = false;
+            // 切换 active 节点时，允许居中一次
+            hasAutoCenteredForActive = false;
+
             updateUI();
+
+            const node = nodes.find(n => n.id === activeNodeId);
+            if (!node) return;
+
+            if (!hasAutoCenteredForActive) {
+                focusToNode(node, { force: false });
+                hasAutoCenteredForActive = true;
+            }
         }
 
         function updateUI() {
             renderNodes();
-            if (currentMode === 'visitor') {
-                updateTimeline();
-            } else {
-                renderAdminList();
-            }
+            if (currentMode === 'visitor') updateTimeline();
+            else renderAdminList();
         }
 
-        // --- 时间轴 (Visitor Mode) ---
         function updateTimeline() {
             if (nodes.length === 0) return;
             
@@ -577,25 +846,20 @@
             const node = nodes[index];
             if (!node) return;
 
-            // 更新文字
             document.getElementById('tlTitle').innerText = node.name;
             document.getElementById('tlTime').innerText = node.time;
-            document.getElementById('tlStage').innerText = node.stage;
+            document.getElementById('tlStage').innerText = node.stage || '';
 
-            // 更新按钮状态
             document.getElementById('btnPrev').disabled = index === 0;
             document.getElementById('btnNext').disabled = index === nodes.length - 1;
 
-            // 更新滑块
             const slider = document.getElementById('timelineSlider');
             slider.max = nodes.length - 1 > 0 ? nodes.length - 1 : 1;
             slider.value = index;
 
-            // 更新进度条背景
             const percentage = (index / (nodes.length - 1 || 1)) * 100;
             document.getElementById('sliderProgress').style.width = `${percentage}%`;
 
-            // 生成刻度
             const labelsContainer = document.getElementById('timelineLabels');
             labelsContainer.innerHTML = '';
             
@@ -609,7 +873,7 @@
                 const div = document.createElement('div');
                 div.className = `absolute transform -translate-x-1/2 transition-all duration-500 ${isSelected ? 'text-[#b91c1c] font-black scale-110 top-0 text-xs sm:text-sm' : 'text-gray-400 font-medium top-1 text-[10px] sm:text-xs'}`;
                 div.style.left = `${percent}%`;
-                div.innerText = n.time.substring(0, 7); // 显示年月
+                div.innerText = n.time.substring(0, 7);
                 labelsContainer.appendChild(div);
             });
         }
@@ -624,7 +888,6 @@
             if (index < nodes.length - 1) setActiveNode(nodes[index + 1].id);
         }
 
-        // --- 管理端 (Admin Mode) ---
         function renderAdminList() {
             document.getElementById('nodeCountText').innerText = `收录节点 (${nodes.length})`;
             const list = document.getElementById('adminNodeList');
@@ -634,15 +897,12 @@
                 const isSelected = node.id === activeNodeId;
                 const li = document.createElement('li');
                 li.className = `flex items-center justify-between p-3 rounded-xl border-2 cursor-pointer transition-all ${isSelected ? 'bg-red-50 border-red-200 shadow-sm' : 'bg-white border-transparent hover:border-gray-100 hover:shadow-sm'}`;
-                li.onclick = () => {
-                    editNode(node.id);
-                    setActiveNode(node.id);
-                };
+                li.onclick = () => { editNode(node.id); setActiveNode(node.id); };
 
                 li.innerHTML = `
                     <div class="flex flex-col">
                         <span class="text-sm font-bold text-gray-800">${node.name}</span>
-                        <span class="text-[11px] text-gray-400 font-medium mt-0.5">${node.time}</span>
+                        <span class="text-[11px] text-gray-400 font-medium mt-0.5">${node.time || ''}</span>
                     </div>
                     <button onclick="deleteNode(event, '${node.id}')" class="text-gray-300 hover:text-[#ef4444] p-1.5 rounded-lg hover:bg-red-100 transition-colors">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
@@ -701,13 +961,11 @@
         }
 
         function deleteNode(event, id) {
-            event.stopPropagation(); // 防止触发 li 的点击事件
+            event.stopPropagation();
             if (confirm("删除后无法恢复，确定要移除该历史节点吗？")) {
                 nodes = nodes.filter(n => n.id !== id);
                 persistData();
-                if (activeNodeId === id) {
-                    activeNodeId = nodes.length > 0 ? nodes[0].id : null;
-                }
+                if (activeNodeId === id) activeNodeId = nodes.length > 0 ? nodes[0].id : null;
                 resetForm();
                 updateUI();
                 showToast("节点已成功移除");
@@ -725,19 +983,15 @@
             document.getElementById('nodeDesc').value = '';
         }
 
-        // 保存到本地存储
         function persistData() {
             localStorage.setItem('longMarchNodesV2', JSON.stringify(nodes));
         }
 
-        // --- 窗口调整适配 ---
         window.addEventListener('resize', () => {
             if (currentMode === 'visitor') updateTimeline();
         });
 
-        // --- 启动程序 ---
         window.onload = init;
-
     </script>
 </body>
 </html>

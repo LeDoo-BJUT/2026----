@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>长征胜利90周年纪念——“重走长征路”交互式地图</title>
+    
+    <!-- Tailwind CSS (用于快速布局与样式) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet 地图库 CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body class="flex flex-col h-screen w-full bg-[#f4ecd8] overflow-hidden">
+
+    <!-- 顶部导航栏 -->
+    <header class="flex-shrink-0 h-16 bg-gradient-to-r from-[#5a1010] via-[#831818] to-[#5a1010] text-white flex items-center justify-between px-4 sm:px-6 shadow-[0_4px_15px_rgba(0,0,0,0.3)] z-20 relative border-b border-red-900/50">
+        <div class="flex items-center space-x-2 sm:space-x-3">
+            <svg class="w-6 h--8 sm:w-8 sm:h-8 text-[#fbbf24] drop-shadow-md" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
+            <h1 class="text-xl sm:text-2xl font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-b from-white to-gray-300 drop-shadow-sm">
+                重走长征路 
+                <span class="text-red-300/80 text-sm font-normal ml-3 tracking-normal hidden sm:inline serif-font border-l border-red-400/30 pl-3">长征胜利90周年数字沙盘</span>
+            </h1>
+        </div>
+        <div class="flex space-x-1 bg-black/20 p-1 rounded-lg backdrop-blur-sm border border-white/10">
+            <button id="btnVisitorMode" class="flex items-center space-x-1 sm:space-x-2 px-4 py-1.5 rounded-md text-xs sm:text-sm font-bold transition-all duration-300 bg-white/95 text-[#991b1b] shadow-sm transform scale-100" onclick="setMode('visitor')">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path></svg>
+                <span>沙盘漫游</span>
+            </button>
+            <button id="btnAdminMode" class="flex items-center space-x-1 sm:space-x-2 px-4 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-all duration-300 text-white/80 hover:bg-white/20 hover:text-white" onclick="setMode('admin')">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path></svg>
+                <span class="hidden sm:inline">内容管理</span>
+                <span class="sm:hidden">管理</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 消息提示框 (Toast) -->
+    <div id="toast" class="fixed top-20 left-1/2 transform -translate-x-1/2 bg-gray-900/90 backdrop-blur-sm border border-gray-700 text-white px-6 py-3 rounded-full shadow-2xl z-[9999] opacity-0 transition-all duration-300 pointer-events-none font-medium flex items-center translate-y-4">
+        <svg class="w-5 h-5 mr-2 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+        <span id="toastMsg">消息提示</span>
+    </div>
+
+    <!-- 主体内容区 -->
+    <main class="flex-1 relative flex flex-col md:flex-row overflow-hidden bg-[#e6ddc4]">
+        
+        <!-- 左侧/底部：管理端面板 -->
+        <aside id="adminPanel" class="hidden w-full md:w-96 bg-white shadow-[10px_0_20px_rgba(0,0,0,0.1)] z-10 flex-col h-1/2 md:h-full border-r border-gray-200">
+            <div class="p-4 sm:p-5 border-b bg-gray-50/80 flex justify-between items-center">
+                <h2 class="font-black text-gray-800 flex items-center text-sm sm:text-base"><svg class="w-5 h-5 mr-2 text-[#b91c1c]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg> 历史节点配置</h2>
+                <button onclick="resetForm()" class="text-xs font-bold bg-[#fef2f2] hover:bg-[#fee2e2] text-[#991b1b] border border-[#f87171] px-3 py-1.5 rounded-full flex items-center transition shadow-sm">
+                    <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg> 新增节点
+                </button>
+                <button onclick="exportNodesJson()" class="text-xs font-bold bg-[#eff6ff] hover:bg-[#dbeafe] text-[#1d4ed8] border border-[#93c5fd] px-3 py-1.5 rounded-full flex items-center transition shadow-sm ml-2">
+                导出JSON
+                </button>
+
+                <button onclick="triggerImportJson()" class="text-xs font-bold bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7] px-3 py-1.5 rounded-full flex items-center transition shadow-sm ml-2">
+                导入JSON
+                </button>
+
+                <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
+            </div>
+            
+            <!-- 表单区域 -->
+            <div class="p-4 sm:p-5 flex-shrink-0 overflow-y-auto border-b border-gray-100 max-h-[60%] no-scrollbar bg-white">
+                <div class="space-y-4">
+                    <input type="hidden" id="nodeId">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wide">事件名称</label>
+                            <input id="nodeName" placeholder="如：遵义会议" class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-[#ef4444] focus:border-[#ef4444] transition outline-none bg-gray-50" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wide">发生时间</label>
+                            <input type="date" id="nodeTime" class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-[#ef4444] focus:border-[#ef4444] transition outline-none bg-gray-50" />
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1.5 flex items-center justify-between uppercase tracking-wide">
+                                纬度 (Lat)
+                            </label>
+                            <input id="nodeLat" placeholder="点击地图获取" class="w-full border border-[#fca5a5] bg-[#fff5f5] text-[#7f1d1d] font-medium rounded-lg p-2 text-sm focus:ring-2 focus:ring-[#ef4444] outline-none placeholder-red-300 cursor-not-allowed" readonly/>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wide">经度 (Lng)</label>
+                            <input id="nodeLng" placeholder="点击地图获取" class="w-full border border-[#fca5a5] bg-[#fff5f5] text-[#7f1d1d] font-medium rounded-lg p-2 text-sm focus:ring-2 focus:ring-[#ef4444] outline-none placeholder-red-300 cursor-not-allowed" readonly/>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wide">历史阶段</label>
+                            <input id="nodeStage" placeholder="如：战略转移" class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-[#ef4444] focus:border-[#ef4444] transition outline-none bg-gray-50" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wide">图片链接</label>
+                            <input id="nodeImage" placeholder="https://..." class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-[#ef4444] focus:border-[#ef4444] transition outline-none bg-gray-50" />
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 mb-1.5 uppercase tracking-wide">详细描述</label>
+                        <textarea id="nodeDesc" rows="3" placeholder="描述该节点的历史事件（支持长文本）..." class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-[#ef4444] focus:border-[#ef4444] transition outline-none resize-none bg-gray-50"></textarea>
+                    </div>
+
+                    <button onclick="saveNode()" class="w-full bg-gradient-to-r from-[#dc2626] to-[#b91c1c] hover:from-[#b91c1c] hover:to-[#991b1b] text-white font-bold py-2.5 rounded-lg flex items-center justify-center transition-all shadow-[0_4px_10px_rgba(220,38,38,0.3)] hover:shadow-[0_6px_15px_rgba(220,38,38,0.4)] text-sm">
+                        <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg> 
+                        保存当前节点
+                    </button>
+                </div>
+            </div>
+
+            <!-- 节点列表 -->
+            <div class="flex-1 overflow-y-auto bg-gray-50/50 p-3 no-scrollbar">
+                <h3 id="nodeCountText" class="text-xs font-black text-gray-400 uppercase tracking-widest mb-3 pl-1">收录节点 (0)</h3>
+                <ul id="adminNodeList" class="space-y-2"></ul>
+            </div>
+        </aside>
+
+        <!-- 右侧：地图容器 -->
+        <section id="mapSection" class="flex-1 relative h-1/2 md:h-full w-full">
+            
+            <!-- Admin模式顶层提示 -->
+            <div id="adminMapTip" class="hidden absolute top-6 left-1/2 transform -translate-x-1/2 z-[1000] bg-gray-900/80 text-white px-5 sm:px-6 py-2.5 rounded-full backdrop-blur-md text-xs sm:text-sm font-medium pointer-events-none flex items-center shadow-[0_5px_20px_rgba(0,0,0,0.3)] w-max border border-gray-700">
+                <span class="flex h-3 w-3 relative mr-3">
+                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                  <span class="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                </span>
+                在地图上点击任意位置即可精准拾取坐标
+            </div>
+
+            <div id="map" class="w-full h-full z-0 cursor-crosshair"></div>
+            <div class="map-vignette"></div>
+
+            <!-- Visitor模式：时间轴覆盖层 -->
+            <div id="timelineOverlay" class="absolute bottom-6 md:bottom-12 left-1/2 transform -translate-x-1/2 w-[95%] max-w-5xl z-[1000]">
+                <div class="bg-white/90 backdrop-blur-xl p-5 sm:p-6 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.2)] border border-white/50 flex flex-col relative overflow-hidden">
+                    <div class="absolute -top-10 -right-10 text-red-100/50 transform rotate-12 pointer-events-none">
+                        <svg width="150" height="150" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </div>
+
+                    <div class="flex justify-between items-center mb-6 relative z-10">
+                        <button onclick="prevNode()" id="btnPrev" class="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-full bg-red-50 text-[#b91c1c] disabled:opacity-40 disabled:bg-gray-100 disabled:text-gray-400 hover:bg-red-100 transition-colors shadow-sm border border-red-100">
+                            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+                        </button>
+                        
+                        <div class="text-center px-4 flex-1">
+                            <h2 id="tlTitle" class="text-2xl sm:text-3xl font-black text-[#991b1b] tracking-wider serif-font drop-shadow-sm">加载中...</h2>
+                            <p class="text-xs sm:text-sm text-gray-500 font-bold mt-2 tracking-widest uppercase">
+                                <span id="tlTime" class="text-gray-700 bg-gray-100 px-2 py-0.5 rounded"></span> 
+                                <span class="mx-2 text-red-300">|</span> 
+                                <span id="tlStage" class="text-[#b91c1c]"></span>
+                            </p>
+                        </div>
+                        
+                        <button onclick="nextNode()" id="btnNext" class="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-full bg-red-50 text-[#b91c1c] disabled:opacity-40 disabled:bg-gray-100 disabled:text-gray-400 hover:bg-red-100 transition-colors shadow-sm border border-red-100">
+                            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg>
+                        </button>
+                    </div>
+
+                    <div class="relative w-full py-2 flex items-center z-10">
+                        <div class="relative w-full h-2">
+                            <div id="sliderProgress" class="slider-progress w-0"></div>
+                            <input type="range" id="timelineSlider" min="0" max="100" value="0" class="absolute top-1/2 transform -translate-y-1/2 z-10 w-full outline-none">
+                        </div>
+                    </div>
+                    
+                    <div id="timelineLabels" class="flex justify-between mt-4 px-1 relative h-6 w-full z-10"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+    <script src="js/app.js"></script>
+</body>
+</html>
