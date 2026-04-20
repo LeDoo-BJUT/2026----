@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>长征胜利90周年纪念——"重走长征路"交互式地图</title>
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css"
+    onerror="this.onerror=null;this.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';" />
+
+  <style>
+    /* ===== 加载屏幕样式 ===== */
+    #loading-screen {
+      position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #5a1010 0%, #831818 50%, #5a1010 100%);
+      color: white; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      transition: opacity 0.5s ease;
+    }
+    #loading-screen.fade-out { opacity: 0; pointer-events: none; }
+    .loading-spinner {
+      width: 50px; height: 50px; border: 4px solid rgba(255, 255, 255, 0.2);
+      border-top: 4px solid #fbbf24; border-radius: 50%;
+      animation: spin 1s linear infinite; margin-bottom: 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-title {
+      font-size: 28px; font-weight: 900; letter-spacing: 6px; margin-bottom: 8px;
+      background: linear-gradient(to bottom, #fff, #d1d5db);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .loading-subtitle { font-size: 14px; color: rgba(234, 171, 171, 0.6); margin-bottom: 30px; }
+    .loading-status { font-size: 13px; color: rgba(255, 255, 255, 0.5); }
+    .loading-error {
+      margin-top: 20px; padding: 15px 25px; background: rgba(220, 38, 38, 0.3);
+      border: 1px solid rgba(248, 113, 113, 0.5); border-radius: 12px;
+      font-size: 13px; color: #fecaca; max-width: 400px; text-align: center; display: none;
+    }
+    .loading-retry-btn {
+      margin-top: 15px; padding: 8px 24px; background: #fbbf24; color: #5a1010;
+      border: none; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; display: none;
+    }
+
+    /* ===== 基础样式 ===== */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      display: flex; flex-direction: column; height: 100vh; width: 100%;
+      background: #f4ecd8; overflow: hidden;
+    }
+    h1, h2, h3, .serif-font { font-family: 'Noto Serif SC', serif; }
+
+    .historical-map-tiles { filter: sepia(0.55) saturate(1.4) hue-rotate(-15deg) contrast(0.9) brightness(0.95); }
+    .map-vignette {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      box-shadow: inset 0 0 120px rgba(60, 20, 10, 0.6); pointer-events: none; z-index: 400;
+    }
+
+    .node-label {
+      background: rgba(255, 255, 255, 0.92); border: 1px solid rgba(185, 28, 28, 0.25);
+      color: #7f1d1d; font-weight: 800; font-size: 12px; padding: 2px 8px;
+      border-radius: 999px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+      white-space: nowrap; pointer-events: none;
+    }
+
+    .custom-popup .leaflet-popup-content-wrapper {
+      padding: 0; overflow: hidden; border-radius: 12px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3); border: 1px solid rgba(185, 28, 28, 0.2);
+    }
+    .custom-popup .leaflet-popup-content { margin: 0; width: 100% !important; }
+    .custom-popup .leaflet-popup-tip-container { margin-top: -1px; }
+    .custom-popup .leaflet-popup-tip { background: #fff; box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3); }
+    .custom-popup .leaflet-popup-close-button {
+      z-index: 10; top: 8px !important; right: 8px !important; width: 26px !important; height: 26px !important;
+      font-size: 18px !important; color: #991b1b !important; background: rgba(255, 255, 255, 0.85) !important;
+      border-radius: 50% !important; display: flex !important; align-items: center !important; justify-content: center !important;
+      line-height: 1 !important; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); backdrop-filter: blur(4px); transition: all 0.2s ease;
+    }
+    .custom-popup .leaflet-popup-close-button:hover { background: #fee2e2 !important; transform: scale(1.1); }
+    .leaflet-div-icon { background: transparent; border: none; }
+
+    @keyframes blink-cursor { 0%, 100% { opacity: 1 } 50% { opacity: 0 } }
+    .typewriter-cursor::after {
+      content: '▎'; color: #b91c1c; animation: blink-cursor 0.7s step-end infinite;
+      font-weight: 400; margin-left: 1px;
+    }
+
+    /* 滑块样式 */
+    input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; height: 24px; width: 24px; border-radius: 50%;
+      background: linear-gradient(135deg, #ef4444, #b91c1c); border: 3px solid white;
+      box-shadow: 0 0 10px rgba(185, 28, 28, 0.5); cursor: pointer; margin-top: -8px;
+      transition: transform .2s cubic-bezier(.175, .885, .32, 1.275);
+    }
+    input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+    input[type=range]::-webkit-slider-runnable-track {
+      width: 100%; height: 8px; cursor: pointer; background: rgba(0, 0, 0, 0.1);
+      border-radius: 4px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
+    }
+    .slider-progress {
+      position: absolute; height: 8px; background: linear-gradient(90deg, #dc2626, #ef4444);
+      border-radius: 4px; top: 50%; transform: translateY(-50%); pointer-events: none;
+      box-shadow: 0 0 8px rgba(220, 38, 38, 0.4);
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .leaflet-control-zoom a { font-size: 0 !important; }
+    .leaflet-control-zoom-in::after { content: "放大"; font-size: 12px; font-weight: 700; }
+    .leaflet-control-zoom-out::after { content: "缩小"; font-size: 12px; font-weight: 700; }
+
+    /* Header */
+    .header-bar {
+      flex-shrink: 0; height: 4rem; background: linear-gradient(to right, #5a1010, #831818, #5a1010);
+      color: white; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 1.5rem; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3); z-index: 20; position: relative;
+      border-bottom: 1px solid rgba(127, 29, 29, 0.5);
+    }
+
+    /* Main content */
+    .main-content { flex: 1; position: relative; display: flex; overflow: hidden; background: #e6ddc4; }
+    .map-section { flex: 1; position: relative; height: 100%; width: 100%; }
+
+    /* Timeline overlay */
+    .timeline-overlay {
+      position: absolute; bottom: 48px; left: 50%; transform: translateX(-50%);
+      width: 95%; max-width: 64rem; z-index: 1000;
+    }
+    .timeline-card {
+      background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(16px); padding: 20px 24px;
+      border-radius: 16px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.5); display: flex; flex-direction: column;
+      position: relative; overflow: hidden;
+    }
+    .timeline-star {
+      position: absolute; top: -40px; right: -40px; color: rgba(254, 202, 202, 0.3);
+      transform: rotate(12deg); pointer-events: none;
+    }
+    .nav-btn {
+      width: 48px; height: 48px; display: flex; align-items: center; justify-content: center;
+      border-radius: 50%; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;
+      cursor: pointer; transition: all 0.15s; flex-shrink: 0;
+    }
+    .nav-btn:hover { background: #fecaca; }
+    .nav-btn:disabled { opacity: 0.4; background: #f3f4f6; color: #9ca3af; cursor: default; }
+
+    /* Timeline labels */
+    .timeline-labels {
+      display: flex; justify-content: space-between; margin-top: 20px; padding: 0 16px;
+      position: relative; height: 32px; width: 100%; z-index: 10;
+    }
+    .tl-label { position: absolute; transform: translateX(-50%); transition: all 0.5s; white-space: nowrap; }
+    .tl-label.current { color: #b91c1c; font-weight: 900; transform: translateX(-50%) scale(1.1); top: 0; font-size: 0.875rem; }
+    .tl-label.other { color: #9ca3af; font-weight: 500; top: 4px; font-size: 0.75rem; }
+
+    @media (max-width: 768px) {
+      .timeline-overlay { bottom: 24px; }
+      .nav-btn { width: 40px; height: 40px; }
+      .header-bar { padding: 0 16px; }
+      .sm-hidden { display: none; }
+    }
+
+    /* Popup text container */
+    .popup-body { width: 260px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; }
+    .popup-img-wrap { position: relative; width: 100%; height: 144px; overflow: hidden; }
+    .popup-img-wrap img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.7s; }
+    .popup-img-wrap:hover img { transform: scale(1.1); }
+    .popup-img-gradient { position: absolute; bottom: 0; left: 0; width: 100%; height: 50%; background: linear-gradient(to top, rgba(0, 0, 0, 0.6), transparent); }
+    .popup-text { padding: 20px; background: white; }
+    .popup-title { font-size: 1.25rem; font-weight: 900; color: #991b1b; margin-bottom: 4px; line-height: 1.25; font-family: 'Noto Serif SC', serif; }
+    .popup-meta {
+      font-size: 11px; color: #6b7280; font-weight: 700; margin-bottom: 12px; padding-bottom: 8px;
+      border-bottom: 1px solid #f3f4f6; display: flex; justify-content: space-between;
+      text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    .popup-stage { color: #ef4444; background: #fef2f2; padding: 0 8px; border-radius: 2px; }
+    .popup-desc { font-size: 0.875rem; color: #4b5563; line-height: 1.625; max-height: 144px; overflow-y: auto; padding-right: 4px; text-align: justify; }
+  </style>
+</head>
+
+<body>
+
+  <div id="loading-screen">
+    <div class="loading-spinner"></div>
+    <div class="loading-title">重走长征路</div>
+    <div class="loading-subtitle">长征胜利90周年数字沙盘</div>
+    <div class="loading-status" id="loading-status">正在加载地图组件...</div>
+    <div class="loading-error" id="loading-error">
+      地图组件加载失败，请检查网络连接后重试。
+    </div>
+    <button class="loading-retry-btn" id="loading-retry" onclick="location.reload()">重新加载</button>
+  </div>
+
+  <header class="header-bar">
+    <div style="display:flex;align-items:center;gap:8px;">
+      <svg style="width:32px;height:32px;color:#fbbf24;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.3));" fill="none"
+        stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+      </svg>
+      <h1 style="font-size:1.5rem;font-weight:900;letter-spacing:6px;background:linear-gradient(to bottom,#fff,#d1d5db);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">
+        重走长征路
+        <span class="sm-hidden" style="color:rgba(252,165,165,0.8);font-size:0.875rem;font-weight:400;margin-left:12px;letter-spacing:normal;border-left:1px solid rgba(248,113,113,0.3);padding-left:12px;-webkit-text-fill-color:rgba(252,165,165,0.8);">长征胜利90周年交互全景漫游</span>
+      </h1>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <section id="mapSection" class="map-section">
+      <div id="map" style="width:100%;height:100%;z-index:0;cursor:grab;"></div>
+      <div class="map-vignette"></div>
+
+      <div id="timelineOverlay" class="timeline-overlay">
+        <div class="timeline-card">
+          <div class="timeline-star">
+            <svg width="150" height="150" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" />
+            </svg>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;position:relative;z-index:10;">
+            <button onclick="prevNode()" id="btnPrev" class="nav-btn">
+              <svg style="width:24px;height:24px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path>
+              </svg>
+            </button>
+
+            <div style="text-align:center;padding:0 16px;flex:1;">
+              <h2 id="tlTitle" style="font-size:1.875rem;font-weight:900;color:#991b1b;letter-spacing:0.05em;font-family:'Noto Serif SC',serif;filter:drop-shadow(0 1px 1px rgba(0,0,0,0.05));">
+                正在初始化...
+              </h2>
+              <p style="font-size:0.875rem;color:#6b7280;font-weight:700;margin-top:8px;letter-spacing:0.1em;text-transform:uppercase;">
+                <span id="tlTime" style="color:#374151;background:#f3f4f6;padding:2px 8px;border-radius:4px;"></span>
+                <span style="margin:0 8px;color:#fca5a5;">|</span>
+                <span id="tlStage" style="color:#b91c1c;"></span>
+              </p>
+            </div>
+
+            <button onclick="nextNode()" id="btnNext" class="nav-btn">
+              <svg style="width:24px;height:24px;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path>
+              </svg>
+            </button>
+          </div>
+
+          <div style="position:relative;width:100%;padding:8px 0;display:flex;align-items:center;z-index:10;">
+            <div style="position:relative;width:100%;height:8px;">
+              <div id="sliderProgress" class="slider-progress" style="width:0;"></div>
+              <input type="range" id="timelineSlider" min="0" max="100" value="0" style="position:absolute;top:50%;transform:translateY(-50%);z-index:10;width:100%;outline:none;">
+            </div>
+          </div>
+
+          <div id="timelineLabels" class="timeline-labels"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    var _leafletLoaded = false;
+    var _loadAttempt = 0;
+    var LEAFLET_JS_URLS = [
+      'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
+      'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+    ];
+
+    function updateLoadingStatus(msg) {
+      var el = document.getElementById('loading-status');
+      if (el) el.textContent = msg;
+    }
+
+    function showLoadingError(msg) {
+      var errEl = document.getElementById('loading-error');
+      var retryEl = document.getElementById('loading-retry');
+      if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+      if (retryEl) { retryEl.style.display = 'inline-block'; }
+    }
+
+    function hideLoadingScreen() {
+      var screen = document.getElementById('loading-screen');
+      if (screen) {
+        screen.classList.add('fade-out');
+        setTimeout(function () { screen.style.display = 'none'; }, 600);
+      }
+    }
+
+    function loadLeafletJS(index) {
+      if (_leafletLoaded) return;
+      if (index >= LEAFLET_JS_URLS.length) {
+        updateLoadingStatus('所有 CDN 源均加载失败');
+        showLoadingError('地图组件加载失败。请检查网络连接后重试。');
+        return;
+      }
+      _loadAttempt = index;
+      updateLoadingStatus('正在加载地图组件...');
+
+      var script = document.createElement('script');
+      script.src = LEAFLET_JS_URLS[index];
+      var timeout = setTimeout(function () {
+        if (!_leafletLoaded) {
+          script.onerror = null; script.onload = null;
+          try { document.head.removeChild(script); } catch (e) { }
+          loadLeafletJS(index + 1);
+        }
+      }, 8000);
+
+      script.onload = function () {
+        clearTimeout(timeout);
+        if (typeof L !== 'undefined') {
+          _leafletLoaded = true;
+          updateLoadingStatus('地图组件加载成功，正在初始化...');
+          startApp();
+        } else {
+          loadLeafletJS(index + 1);
+        }
+      };
+      script.onerror = function () { clearTimeout(timeout); loadLeafletJS(index + 1); };
+      document.head.appendChild(script);
+    }
+
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', function () { loadLeafletJS(0); }); } 
+    else { loadLeafletJS(0); }
+
+    function startApp() { try { init(); hideLoadingScreen(); } catch (e) { showLoadingError('应用初始化失败'); } }
+  </script>
+
+  <script>
+    var DEFAULT_NODES = [
+  {
+    "id": "1",
+    "name": "瑞金",
+    "time": "1934-10-10",
+    "lat": 25.8856,
+    "lng": 116.0271,
+    "stage": "开始长征",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/瑞金.png",
+    "description": "  中央红军主力离开中央苏区，开始漫长而艰险的长征。"
+  },
+  {
+    "id": "1776234203555",
+    "name": "湘江",
+    "time": "1934-11-25",
+    "lat": 25.771543,
+    "lng": 110.879002,
+    "stage": "血战湘江",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/血战湘江.jpg",
+    "description": "    湘江战役，中央红军经过英勇奋战，突破了国民党军第四道封锁线，挫败了蒋介石企图歼灭红军于湘江以东的计划。但此役也是中央红军长征中损失最大的一次。中央红军渡过湘江后（连同前三次突破封锁线）由长征开始时的8.6万余人锐减为3万余人（包括非战斗减员）。\n"
+  },
+  {
+    "id": "1776234384209",
+    "name": "遵义",
+    "time": "1935-01-15",
+    "lat": 27.688165,
+    "lng": 106.920662,
+    "stage": "遵义会议",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/遵义会议.jpg",
+    "description": "    遵义会议开始确立以毛泽东为主要代表的马克思主义正确路线在党中央的领导地位，在极其危急的情况下，挽救了党、挽救了红军、 挽救了中国革命。"
+  },
+  {
+    "id": "1776235211829",
+    "name": "土城",
+    "time": "1935-01-29",
+    "lat": 28.284504,
+    "lng": 105.98573,
+    "stage": "一渡赤水",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/土城之战.jpg",
+    "description": "    1935年1月28日，中央红军在土城以东青杠坡与川军郭勋祺部交战，因敌情判断失误，战斗陷入僵局。毛泽东当机立断，召开紧急会议决定撤出战斗。1月29日拂晓，中央红军从土城、猿猴场等渡口西渡赤水河，完成一渡赤水，以新的进攻姿态进入川南，正式拉开四渡赤水的序幕。"
+  },
+  {
+    "id": "1776235288486",
+    "name": "太平渡",
+    "time": "1935-02-18",
+    "lat": 28.138754,
+    "lng": 106.040897,
+    "stage": "二渡赤水",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/太平渡.jpg",
+    "description": "   太平渡是二渡与四渡赤水的重要渡口。1935年2月18日，红一军团第二师抵达太平渡，因黔军毫无防备，顺利控制两岸完成二渡。3月21日至22日，中央红军再次从太平渡九溪口等处东渡赤水（四渡），将追敌甩在赤水河西岸，成功跳出国民党军的包围圈。"
+  },
+  {
+    "id": "1776235434711",
+    "name": "茅台",
+    "time": "1935-03-16",
+    "lat": 27.854674,
+    "lng": 106.373019,
+    "stage": "三渡赤水",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/茅台.jpg",
+    "description": "    1935年3月，中央红军西进经仁怀抵达茅台渡口，完成三渡赤水，再度进入川南，制造北上假象。此举迷惑了蒋介石，使其急令各部在川南聚歼红军，而红军却借机迅速掉头东进，为第四次渡河创造了有利条件。仁怀市后来在茅台渡口朱砂包山顶修建了红军四渡赤水纪念塔。"
+  },
+  {
+    "id": "1776235734796",
+    "name": "二郎滩",
+    "time": "1935-03-21",
+    "lat": 28.152526,
+    "lng": 106.165888,
+    "stage": "四渡赤水",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/二郎滩.jpg",
+    "description": "   二郎滩同样是二渡与四渡赤水的关键渡口。1935年2月18日傍晚，红三军团第12、13团抵达二郎滩，迅速渡河并控制两岸，完成二渡。3月21日至22日，红军再次从二郎滩东渡赤水，完成四渡，彻底摆脱了40万国民党军的围追堵截，实现了战略转移的伟大胜利。"
+  },
+  {
+    "id": "1776236217104",
+    "name": "乌江",
+    "time": "1935-03-29",
+    "lat": 27.266285,
+    "lng": 106.594763,
+    "stage": "南渡乌江",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/乌江.jpg",
+    "description": "   1935年3月29日至31日，四渡赤水后，中央红军出敌不意，主力迅速南渡乌江，直逼贵阳，令蒋介石措手不及。此举彻底跳出了国民党军在黔北的重重包围圈，为随后西进、巧渡金沙江创造了有利条件。"
+  },
+  {
+    "id": "1776233327179",
+    "name": "皎平渡",
+    "time": "1935-05-03",
+    "lat": 26.290538,
+    "lng": 102.383587,
+    "stage": "巧渡金沙江",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/金沙江.png",
+    "description": "    1935年5月，四渡赤水后，中央红军佯攻昆明迷惑敌人，调动滇军主力，致使金沙江沿岸防务空虚。军委干部团化装奇袭，连夜疾行180里，夺取皎平渡口，缴获并征集船只7艘。从5月3日至9日，两万余红军靠这7只木船昼夜抢渡，历时七天七夜全部渡过金沙江，将数十万国民党追兵甩在身后。"
+  },
+  {
+    "id": "1776236441821",
+    "name": "大渡河",
+    "time": "1935-05-25",
+    "lat": 29.274703,
+    "lng": 102.283745,
+    "stage": "强渡大渡河",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/强渡大渡河.png",
+    "description": "    1935年5月，中央红军巧渡金沙江后继续北上，被国民党军围堵于大渡河南岸安顺场。蒋介石企图令红军成为\"石达开第二\"。5月24日夜，红1团奇袭安顺场，夺得仅有的一条木船。25日晨，营长孙继先率17名勇士组成突击队，在刘伯承、聂荣臻炮火掩护下，冒着枪林弹雨强渡成功，撕开了这道\"不可逾越\"的天险防线，为中央红军北上打开了通道。"
+  },
+  {
+    "id": "1776236575291",
+    "name": "泸定桥",
+    "time": "1935-05-29",
+    "lat": 29.911782,
+    "lng": 102.231506,
+    "stage": "飞夺泸定桥",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/飞夺泸定桥.png",
+    "description": "    1935年5月27日，强渡大渡河后因船只不足无法大部队渡河，军委命红四团团长黄开湘、政委杨成武率部沿大渡河西岸急行军。一昼夜奔袭240里，于29日晨抢在敌援军之前抵达泸定桥。桥上木板已被拆除，只剩13根铁索悬于急流之上。下午4时，22名突击队员手攀铁索、冒火冲锋，一举夺桥，中央红军主力随即全部渡过大渡河，粉碎了蒋介石的围歼图谋。"
+  },
+  {
+    "id": "1776236755310",
+    "name": "夹金山",
+    "time": "1935-06-12",
+    "lat": 30.810052,
+    "lng": 102.761307,
+    "stage": "爬雪山",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/爬雪山.png",
+    "description": "   1935年6月，中央红军飞夺泸定桥后继续北上，翻越第一座大雪山——夹金山。山高路险，海拔超过4000米，终年积雪、空气稀薄，许多衣着单薄、体力匮乏的红军战士因严寒和高原反应长眠于此。此后红军又相继翻越梦笔山、党岭山等雪山，在极端恶劣的自然条件下以顽强意志开辟了北上通道。"
+  },
+  {
+    "id": "1776236961568",
+    "name": "松潘草地",
+    "time": "1935-08-21",
+    "lat": 32.773857,
+    "lng": 103.625107,
+    "stage": "过草地",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/过草地.png",
+    "description": "    1935年8月21日，中央红军与红四方面军开始穿越川西北若尔盖大草地。草地方圆数百里，沼泽遍野、河沟交错，气候变幻无常，一日之内风雪、冰雹、烈日轮番肆虐。红军严重缺粮，以野草、树皮、皮带充饥，不少战士陷入泥沼或因饥寒牺牲。历经约七天艰苦跋涉，红军终于走出草地，向陕北继续前进。"
+  },
+  {
+    "id": "10",
+    "name": "吴起镇",
+    "time": "1935-10-19",
+    "lat": 36.9272,
+    "lng": 108.1754,
+    "stage": "吴起镇会师",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/吴起镇会师.png",
+    "description": "    1935年10月19日，毛泽东率中央红军历经二万五千里长征，抵达陕北吴起镇，与陕北红军胜利会师。随即打赢\"切尾巴\"战役，歼灭紧追的国民党骑兵，彻底摆脱围追堵截，宣告中央红军长征胜利结束，在西北革命根据地站稳了脚跟。"
+  },
+  {
+    "id": "1776232802304",
+    "name": "会宁",
+    "time": "1936-10-09",
+    "lat": 35.691027,
+    "lng": 105.052214,
+    "stage": "会宁会师",
+    "image": "https://cdn.jsdelivr.net/gh/LeDoo-BJUT/my-images/会宁会师.png",
+    "description": "    1936年10月，红一、二、四方面军三大主力在甘肃会宁及将台堡胜利会师，标志着历时两年的红军长征全面胜利结束。此次会师是党中央正确路线战胜张国焘分裂主义的胜利果实，三军汇聚为此后奔赴抗日前线奠定了坚实基础。"
+  }
+];
+
+    var nodes = [];
+    var activeNodeId = null;
+    var map, layerGroup, mainRouteLayer;
+    var typewriterTimers = new Map();
+    var _typewriterProtectUntil = 0;
+    var isUserInteracting = false;
+    var TARGET_FOCUS_ZOOM = 6;
+    var FLY_DURATION_FAST = 0.8;
+    var didInitialFit = false;
+
+    // 箭头动画参数
+    var arrowAnimTimer = null;
+    var arrowAnimOffset = 0;
+    var arrowsLayer = null;
+    var mapTransforming = false;
+    var redrawRafId = null;
+    var restartAnimTimer = null;
+    var ARROW_STEP_PX = 90;
+    var ARROW_INTERVAL_MS = 180;
+    var ARROW_SPEED_PX = 1.6;
+
+    function clearAllTypewriters() {
+      typewriterTimers.forEach(function (timerId) { clearTimeout(timerId); });
+      typewriterTimers.clear();
+    }
+
+    function typewriteText(elementId, fullText, speed) {
+      speed = speed || 120;
+      if (typewriterTimers.has(elementId)) {
+        clearTimeout(typewriterTimers.get(elementId));
+        typewriterTimers.delete(elementId);
+      }
+      var el = document.getElementById(elementId);
+      if (!el || !fullText) { if (el) el.textContent = fullText || ''; return; }
+      el.textContent = ''; el.classList.add('typewriter-cursor');
+      _typewriterProtectUntil = Date.now() + fullText.length * speed + 500;
+      var charIndex = 0;
+      function typeNext() {
+        if (charIndex < fullText.length) {
+          el.textContent = fullText.substring(0, charIndex + 1);
+          charIndex++;
+          typewriterTimers.set(elementId, setTimeout(typeNext, speed));
+        } else {
+          el.classList.remove('typewriter-cursor');
+          typewriterTimers.delete(elementId);
+        }
+      }
+      typeNext();
+    }
+
+    function init() {
+      // 纯净展示版：强制加载代码中写死的 DEFAULT_NODES 数据
+      nodes = DEFAULT_NODES.slice().map(function (n) { return Object.assign({}, n, { id: String(n.id) }); });
+      nodes.sort(function (a, b) { return new Date(a.time) - new Date(b.time); });
+      if (nodes.length > 0) activeNodeId = nodes[0].id;
+
+      initMap();
+      updateUI();
+
+      if (!didInitialFit && nodes.length > 1 && map) {
+        didInitialFit = true;
+        var latlngs = nodes.map(function (n) { return [n.lat, n.lng]; });
+        map.fitBounds(L.polyline(latlngs).getBounds(), { padding: [50, 50] });
+      }
+
+      document.getElementById('timelineSlider').addEventListener('input', function (e) {
+        var index = parseInt(e.target.value);
+        if (nodes[index]) setActiveNode(nodes[index].id);
+      });
+    }
+
+    function initMap() {
+      var mapBounds = L.latLngBounds(L.latLng(-10, 60), L.latLng(60, 150));
+      map = L.map('map', { zoomControl: false, maxBounds: mapBounds, maxBoundsViscosity: 1.0, minZoom: 4 }).setView([30, 105], 5);
+      L.control.zoom({ position: 'topright' }).addTo(map);
+
+      var gaodeVector = L.tileLayer('https://wprd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&style=7&x={x}&y={y}&z={z}', { subdomains: ['1', '2', '3', '4'], maxZoom: 18, minZoom: 4, noWrap: true, className: 'historical-map-tiles' });
+      var gaodeSat = L.tileLayer('https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}', { subdomains: ['1', '2', '3', '4'], maxZoom: 18, minZoom: 4, noWrap: true });
+      var gaodeSatLabel = L.tileLayer('https://webst0{s}.is.autonavi.com/appmaptile?style=8&x={x}&y={y}&z={z}', { subdomains: ['1', '2', '3', '4'], maxZoom: 18, minZoom: 4, noWrap: true, opacity: 0.95 });
+
+      gaodeSat.addTo(map); gaodeSatLabel.addTo(map);
+      L.control.layers({ '高德（卫星影像）': gaodeSat, '高德（复古矢量）': gaodeVector }, { '卫星注记': gaodeSatLabel }, { position: 'topright', collapsed: true }).addTo(map);
+
+      layerGroup = L.layerGroup().addTo(map); mainRouteLayer = L.layerGroup().addTo(map);
+
+      map.on('baselayerchange', function (e) {
+        if (e.name === '高德（复古矢量）') { if (map.hasLayer(gaodeSatLabel)) map.removeLayer(gaodeSatLabel); }
+        else if (e.name === '高德（卫星影像）') { if (!map.hasLayer(gaodeSatLabel)) map.addLayer(gaodeSatLabel); }
+      });
+
+      map.on('dragstart zoomstart movestart', function () {
+        isUserInteracting = true; mapTransforming = true; stopArrowAnimation();
+        if (restartAnimTimer) { clearTimeout(restartAnimTimer); restartAnimTimer = null; }
+      });
+
+      map.on('dragend zoomend moveend', function () {
+        setTimeout(function () { isUserInteracting = false; }, 120);
+        refreshRouteAndLabels();
+        if (restartAnimTimer) clearTimeout(restartAnimTimer);
+        restartAnimTimer = setTimeout(function () {
+          mapTransforming = false;
+          var curvePoints = map.__routeCurvePoints;
+          if (curvePoints && curvePoints.length > 1) { scheduleArrowRedraw(curvePoints); startArrowAnimation(curvePoints); }
+        }, 180);
+      });
+    }
+
+    function getCurvePoints(points, numOfSegments) {
+      numOfSegments = numOfSegments || 25;
+      if (points.length < 2) return points;
+      var res = []; var pts = [points[0]].concat(points, [points[points.length - 1]]);
+      for (var i = 1; i < pts.length - 2; i++) {
+        for (var t = 0; t <= numOfSegments; t++) {
+          var t1 = t / numOfSegments, t2 = t1 * t1, t3 = t2 * t1;
+          var pt1 = pts[i - 1], pt2 = pts[i], pt3 = pts[i + 1], pt4 = pts[i + 2];
+          var lat = 0.5 * ((2 * pt2[0]) + (-pt1[0] + pt3[0]) * t1 + (2 * pt1[0] - 5 * pt2[0] + 4 * pt3[0] - pt4[0]) * t2 + (-pt1[0] + 3 * pt2[0] - 3 * pt3[0] + pt4[0]) * t3);
+          var lng = 0.5 * ((2 * pt2[1]) + (-pt1[1] + pt3[1]) * t1 + (2 * pt1[1] - 5 * pt2[1] + 4 * pt3[1] - pt4[1]) * t2 + (-pt1[1] + 3 * pt2[1] - 3 * pt3[1] + pt4[1]) * t3);
+          res.push([lat, lng]);
+        }
+      }
+      return res;
+    }
+
+    function stopArrowAnimation() { if (arrowAnimTimer) { clearInterval(arrowAnimTimer); arrowAnimTimer = null; } }
+    function curveLatLngsToPoints(curvePoints) { return curvePoints.map(function (ll) { return map.latLngToContainerPoint([ll[0], ll[1]]); }); }
+
+    function renderMilitaryArrowsFixedPx(curvePoints, opts) {
+      opts = opts || {};
+      var stepPx = opts.stepPx || ARROW_STEP_PX, arrowLenPx = opts.arrowLenPx || 18, arrowHeadPx = opts.arrowHeadPx || 7;
+      var shaftPx = opts.shaftPx || 10, weight = opts.weight || 2.4, opacity = opts.opacity || 0.95, offsetPx = opts.offsetPx || 0;
+
+      if (!arrowsLayer) arrowsLayer = L.layerGroup({ pane: 'overlayPane' }).addTo(mainRouteLayer);
+      arrowsLayer.clearLayers();
+      var pts = curveLatLngsToPoints(curvePoints); if (pts.length < 3) return;
+
+      var acc = 0, nextAt = offsetPx;
+      for (var i = 1; i < pts.length; i++) {
+        var a = pts[i - 1], b = pts[i], segLen = a.distanceTo(b);
+        while (acc + segLen >= nextAt) {
+          var t = (nextAt - acc) / segLen, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t;
+          var dx = b.x - a.x, dy = b.y - a.y, dlen = Math.sqrt(dx * dx + dy * dy) || 1, ux = dx / dlen, uy = dy / dlen, px = -uy, py = ux;
+          var tail = L.point(x - ux * arrowLenPx, y - uy * arrowLenPx), shaftHead = L.point(x - ux * shaftPx, y - uy * shaftPx), tip = L.point(x, y);
+          var left = L.point(x - ux * shaftPx + px * arrowHeadPx, y - uy * shaftPx + py * arrowHeadPx), right = L.point(x - ux * shaftPx - px * arrowHeadPx, y - uy * shaftPx - py * arrowHeadPx);
+
+          L.polyline([map.containerPointToLatLng(tail), map.containerPointToLatLng(shaftHead)], { color: '#ffffff', weight: weight, opacity: opacity, lineCap: 'round', lineJoin: 'round' }).addTo(arrowsLayer);
+          L.polyline([map.containerPointToLatLng(left), map.containerPointToLatLng(tip), map.containerPointToLatLng(right)], { color: '#ffffff', weight: weight, opacity: opacity, lineCap: 'round', lineJoin: 'round' }).addTo(arrowsLayer);
+
+          var barHalf = 5, mid = L.point(x - ux * (shaftPx + 5), y - uy * (shaftPx + 5));
+          var barL = L.point(mid.x + px * barHalf, mid.y + py * barHalf), barR = L.point(mid.x - px * barHalf, mid.y - py * barHalf);
+          L.polyline([map.containerPointToLatLng(barL), map.containerPointToLatLng(barR)], { color: '#ffffff', weight: Math.max(1.6, weight - 0.6), opacity: 0.7, lineCap: 'round' }).addTo(arrowsLayer);
+
+          nextAt += stepPx;
+        }
+        acc += segLen;
+      }
+    }
+
+    function scheduleArrowRedraw(curvePoints) {
+      if (redrawRafId) cancelAnimationFrame(redrawRafId);
+      redrawRafId = requestAnimationFrame(function () {
+        redrawRafId = null; if (!map || mapTransforming) return;
+        renderMilitaryArrowsFixedPx(curvePoints, { stepPx: ARROW_STEP_PX, arrowLenPx: 18, arrowHeadPx: 7, shaftPx: 10, weight: 2.4, opacity: 0.95, offsetPx: arrowAnimOffset });
+      });
+    }
+
+    function startArrowAnimation(curvePoints) {
+      stopArrowAnimation();
+      arrowAnimTimer = setInterval(function () {
+        if (mapTransforming) return;
+        arrowAnimOffset = (arrowAnimOffset + ARROW_SPEED_PX) % ARROW_STEP_PX;
+        scheduleArrowRedraw(curvePoints);
+      }, ARROW_INTERVAL_MS);
+    }
+
+    function focusToNode(node, opts) {
+      opts = opts || {}; if (!map || !node) return; if (!opts.force && isUserInteracting) return;
+      var targetLatLng = [node.lat, node.lng]; var currentZoom = map.getZoom();
+      if (currentZoom >= TARGET_FOCUS_ZOOM) { map.panTo(targetLatLng, { animate: true, duration: 0.35 }); return; }
+      map.flyTo(targetLatLng, TARGET_FOCUS_ZOOM, { animate: true, duration: FLY_DURATION_FAST, easeLinearity: 0.35 });
+    }
+
+    function drawHistoricalRoute() {
+      mainRouteLayer.clearLayers(); stopArrowAnimation(); arrowsLayer = null;
+      if (nodes.length < 2) return;
+      var curvePoints = getCurvePoints(nodes.map(function (n) { return [n.lat, n.lng]; }));
+      L.polyline(curvePoints, { color: '#ef4444', weight: 12, opacity: 0.25, lineJoin: 'round', lineCap: 'round' }).addTo(mainRouteLayer);
+      L.polyline(curvePoints, { color: '#991b1b', weight: 4, opacity: 0.85, lineJoin: 'round', lineCap: 'round' }).addTo(mainRouteLayer);
+      scheduleArrowRedraw(curvePoints); if (!mapTransforming) startArrowAnimation(curvePoints);
+      map.__routeCurvePoints = curvePoints;
+    }
+
+    function refreshRouteAndLabels() {
+      drawHistoricalRoute();
+      if (Date.now() < _typewriterProtectUntil) return;
+      renderNodes({ noAutoCenter: true });
+    }
+
+    function computeVisibleLabelIds(nodes, map, minPixelDist) {
+      minPixelDist = minPixelDist || 55; var visible = new Set(); var acceptedPoints = [];
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i], p = map.latLngToContainerPoint([n.lat, n.lng]), tooClose = false;
+        for (var j = 0; j < acceptedPoints.length; j++) {
+          var ap = acceptedPoints[j], ddx = p.x - ap.x, ddy = p.y - ap.y;
+          if ((ddx * ddx + ddy * ddy) < (minPixelDist * minPixelDist)) { tooClose = true; break; }
+        }
+        if (!tooClose) { visible.add(n.id); acceptedPoints.push(p); }
+      }
+      return visible;
+    }
+
+    function renderNodes(opts) {
+      opts = opts || {}; var noAutoCenter = opts.noAutoCenter || false;
+      if (!map || !layerGroup) return;
+      if (!noAutoCenter) { clearAllTypewriters(); }
+      layerGroup.clearLayers(); if (!noAutoCenter) drawHistoricalRoute();
+
+      var visibleLabelIds = computeVisibleLabelIds(nodes, map, 55); var skipTypewriter = noAutoCenter;
+
+      nodes.forEach(function (node) {
+        var isActive = node.id === activeNodeId;
+        var iconHtml = isActive
+          ? '<div style="width:32px;height:32px;position:relative;display:flex;align-items:center;justify-content:center;transform:translate(-1px,-1px);"><div style="position:absolute;width:100%;height:100%;background:#ef4444;border-radius:50%;opacity:0.4;animation:ping 1s cubic-bezier(0,0,0.2,1) infinite;"></div><div style="position:relative;width:24px;height:24px;background:linear-gradient(135deg,#ef4444,#991b1b);border:3px solid #fbbf24;border-radius:50%;box-shadow:0 0 15px rgba(220,38,38,0.9);display:flex;align-items:center;justify-content:center;"><div style="width:6px;height:6px;background:white;border-radius:50%;"></div></div></div>'
+          : '<div style="width:32px;height:32px;position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer"><div style="position:absolute;width:100%;height:100%;border-radius:50%;background:transparent"></div><div style="width:16px;height:16px;background:#b91c1c;border:2px solid white;border-radius:50%;box-shadow:0 4px 6px rgba(0,0,0,0.1);opacity:0.9;transition:transform 0.15s;"></div></div>';
+
+        var marker = L.marker([node.lat, node.lng], { icon: L.divIcon({ className: 'custom-leaflet-icon', html: iconHtml, iconSize: [32, 32], iconAnchor: [16, 16] }), zIndexOffset: isActive ? 1000 : 0 }).addTo(layerGroup);
+        var descId = 'desc-' + node.id.replace(/[^a-zA-Z0-9_-]/g, '_') + '-' + Math.round(Math.random() * 1000000);
+        var descContent = (skipTypewriter && isActive) ? (node.description || '') : '';
+        var popupHtml = '<div class="popup-body">' + (node.image ? '<div class="popup-img-wrap"><img src="' + node.image + '" onerror="this.style.display=\'none\'"><div class="popup-img-gradient"></div></div>' : '') + '<div class="popup-text"><h3 class="popup-title">' + node.name + '</h3><div class="popup-meta"><span>' + node.time + '</span><span class="popup-stage">' + (node.stage || '') + '</span></div><p id="' + descId + '" class="popup-desc">' + descContent + '</p></div></div>';
+
+        marker.bindTooltip(node.name, { permanent: true, direction: 'top', offset: [0, -10], opacity: 1, className: 'node-label' });
+        if (visibleLabelIds.has(node.id)) marker.openTooltip(); else marker.closeTooltip();
+        marker.bindPopup(popupHtml, { className: 'custom-popup', closeButton: true, minWidth: 260, maxWidth: 260, offset: [0, isActive ? -12 : -5], autoPan: false, autoClose: false, closeOnClick: false });
+
+        marker.on('popupopen', function () {
+          setTimeout(function () { var el = document.getElementById(descId); if (el && !el.textContent) typewriteText(descId, node.description || ''); }, 30);
+        });
+
+        if (isActive) marker.openPopup();
+        marker.on('click', function () { setActiveNode(node.id); });
+      });
+    }
+
+    function setActiveNode(id) {
+      activeNodeId = String(id); updateUI();
+      var node = nodes.find(function (n) { return n.id === activeNodeId; });
+      if (node) focusToNode(node, { force: true });
+    }
+
+    function updateUI() {
+      renderNodes(); updateTimeline();
+    }
+
+    function updateTimeline() {
+      if (nodes.length === 0) return;
+      var index = nodes.findIndex(function (n) { return n.id === activeNodeId; }), node = nodes[index]; if (!node) return;
+      document.getElementById('tlTitle').innerText = node.name;
+      document.getElementById('tlTime').innerText = node.time;
+      document.getElementById('tlStage').innerText = node.stage || '';
+      document.getElementById('btnPrev').disabled = index === 0;
+      document.getElementById('btnNext').disabled = index === nodes.length - 1;
+      var slider = document.getElementById('timelineSlider');
+      slider.max = nodes.length - 1 > 0 ? nodes.length - 1 : 1; slider.value = index;
+      var percentage = (index / (nodes.length - 1 || 1)) * 100;
+      document.getElementById('sliderProgress').style.width = percentage + '%';
+
+      var labelsContainer = document.getElementById('timelineLabels'); labelsContainer.innerHTML = '';
+      var showItems = [
+        index > 0 ? { label: nodes[index - 1].time.substring(0, 7), percent: 6, isSelected: false } : null,
+        { label: nodes[index].time.substring(0, 7), percent: 50, isSelected: true },
+        index < nodes.length - 1 ? { label: nodes[index + 1].time.substring(0, 7), percent: 94, isSelected: false } : null
+      ];
+      for (var i = 0; i < showItems.length; i++) {
+        var item = showItems[i]; if (!item) continue;
+        var div = document.createElement('div');
+        div.className = 'tl-label ' + (item.isSelected ? 'current' : 'other');
+        div.style.left = item.percent + '%'; div.innerText = item.label;
+        labelsContainer.appendChild(div);
+      }
+    }
+
+    function prevNode() { var index = nodes.findIndex(function (n) { return n.id === activeNodeId; }); if (index > 0) setActiveNode(nodes[index - 1].id); }
+    function nextNode() { var index = nodes.findIndex(function (n) { return n.id === activeNodeId; }); if (index < nodes.length - 1) setActiveNode(nodes[index + 1].id); }
+
+    window.addEventListener('resize', function () { if (map) { map.invalidateSize(); refreshRouteAndLabels(); } });
+  </script>
+
+</body>
+
+</html>
